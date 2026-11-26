@@ -94,7 +94,23 @@ export function validateStudentData(data: any, isEdit: boolean = false): { valid
   if (data.phone_number && !isValidPhoneNumber(data.phone_number)) {
     errors.push('Invalid phone number format');
   }
-  
+
+  // Validate weight (optional, must be > 0 and <= 300 kg)
+  if (data.weight !== undefined && data.weight !== null && data.weight !== '') {
+    const weight = Number(data.weight);
+    if (isNaN(weight) || weight <= 0 || weight > 300) {
+      errors.push('Weight must be greater than 0 and at most 300 kg');
+    }
+  }
+
+  // Validate height (optional, must be > 0 and <= 250 cm)
+  if (data.height !== undefined && data.height !== null && data.height !== '') {
+    const height = Number(data.height);
+    if (isNaN(height) || height <= 0 || height > 250) {
+      errors.push('Height must be greater than 0 and at most 250 cm');
+    }
+  }
+
   return { valid: errors.length === 0, errors };
 }
 

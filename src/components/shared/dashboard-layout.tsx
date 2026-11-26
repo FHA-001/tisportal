@@ -115,6 +115,7 @@ const adminNavSections: NavSection[] = [
     title: 'People',
     items: [
       { label: 'Students', path: '/admin/students', icon: GraduationCap },
+      { label: 'Student Directory', path: '/admin/student-directory', icon: Users },
       { label: 'Signup Requests', path: '/admin/signup-requests', icon: UserPlus },
       { label: 'Teachers', path: '/admin/teachers', icon: Users },
       { label: 'Parents', path: '/admin/parents', icon: ParentsIcon },

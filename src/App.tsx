@@ -29,6 +29,7 @@ import NotFound from '@/pages/not-found';
 // Admin
 import AdminDashboard from '@/pages/admin/dashboard';
 import AdminStudents from '@/pages/admin/students';
+import AdminStudentDirectory from '@/pages/admin/student-directory';
 import AdminTeachers from '@/pages/admin/teachers';
 import AdminParents from '@/pages/admin/parents';
 import AdminClasses from '@/pages/admin/classes';
@@ -96,6 +97,7 @@ function Router() {
       {/* Admin Routes */}
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/admin/students" component={AdminStudents} />
+      <Route path="/admin/student-directory" component={AdminStudentDirectory} />
       <Route path="/admin/teachers" component={AdminTeachers} />
       <Route path="/admin/parents" component={AdminParents} />
       <Route path="/admin/classes" component={AdminClasses} />

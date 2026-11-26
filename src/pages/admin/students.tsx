@@ -7,6 +7,7 @@ import { useParents, useCreateParent, useStudentParents, useAssignStudentToParen
 import { useClasses } from '@/hooks/use-academics';
 import { adminResetPassword, generateUsernameFromName } from '@/lib/auth-utils';
 import { sanitizeFormData, validateStudentData } from '@/lib/validation';
+import { NIGERIAN_STATES, getLGAsForState } from '@/lib/nigeria-states';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -59,7 +60,11 @@ export default function AdminStudents() {
     parent_name: '',
     parent_phone: '',
     parent_email: '',
-    status: 'approved'
+    status: 'approved',
+    state_of_origin: '',
+    lga_of_origin: '',
+    weight: '',
+    height: ''
   });
 
   const { data: linkedParents = [] } = useStudentParents(editingId || undefined);
@@ -108,7 +113,11 @@ export default function AdminStudents() {
         parent_name: student.parent_name || '',
         parent_phone: student.parent_phone || '',
         parent_email: student.parent_email || '',
-        status: student.status
+        status: student.status,
+        state_of_origin: student.state_of_origin || '',
+        lga_of_origin: student.lga_of_origin || '',
+        weight: student.weight?.toString() || '',
+        height: student.height?.toString() || ''
       });
     } else {
       setEditingId(null);
@@ -116,7 +125,8 @@ export default function AdminStudents() {
       setFormData({
         full_name: '', username: '', password: 'Student@12', admission_number: '', email: '', phone_number: '',
         gender: '', class_id: '', tier: '', date_of_birth: '',
-        parent_name: '', parent_phone: '', parent_email: '', status: 'approved'
+        parent_name: '', parent_phone: '', parent_email: '', status: 'approved',
+        state_of_origin: '', lga_of_origin: '', weight: '', height: ''
       });
     }
     setShowPassword(false);
@@ -258,6 +268,8 @@ export default function AdminStudents() {
     const normalizedStudentData: any = {
       ...sanitizedData,
       date_of_birth: sanitizedData.date_of_birth?.trim() || null,
+      weight: sanitizedData.weight ? Number(sanitizedData.weight) : null,
+      height: sanitizedData.height ? Number(sanitizedData.height) : null,
     };
 
     // Check for duplicate admission number if provided
@@ -362,6 +374,10 @@ export default function AdminStudents() {
           if (header === 'parent_name') student.parent_name = values[index];
           if (header === 'parent_phone') student.parent_phone = values[index];
           if (header === 'parent_email') student.parent_email = values[index];
+          if (header === 'state_of_origin') student.state_of_origin = values[index];
+          if (header === 'lga_of_origin') student.lga_of_origin = values[index];
+          if (header === 'weight') student.weight = values[index] ? Number(values[index]) : null;
+          if (header === 'height') student.height = values[index] ? Number(values[index]) : null;
         });
         
         if (student.full_name && student.username && student.password && student.class_id && student.tier) {
@@ -375,7 +391,7 @@ export default function AdminStudents() {
       }
 
       if (studentsToCreate.length === 0) {
-        toast.error('No valid students found in CSV. Ensure headers match: full_name, username, password, email, phone_number, gender, class_id, tier, date_of_birth, parent_name, parent_phone, parent_email');
+        toast.error('No valid students found in CSV. Ensure headers match: full_name, username, password, email, phone_number, gender, class_id, tier, date_of_birth, parent_name, parent_phone, parent_email, state_of_origin, lga_of_origin, weight, height');
         return;
       }
 
@@ -397,7 +413,7 @@ export default function AdminStudents() {
   };
 
   const downloadTemplate = () => {
-    const template = 'full_name,username,password,email,phone_number,gender,class_id,tier,date_of_birth,parent_name,parent_phone,parent_email\nJohn Doe,johndoe,password123,john@example.com,1234567890,Male,class-uuid-here,JSS1,2010-01-01,Jane Doe,9876543210,jane@example.com';
+    const template = 'full_name,username,password,email,phone_number,gender,class_id,tier,date_of_birth,parent_name,parent_phone,parent_email,state_of_origin,lga_of_origin,weight,height\nJohn Doe,johndoe,password123,john@example.com,1234567890,Male,class-uuid-here,JSS1,2010-01-01,Jane Doe,9876543210,jane@example.com,Lagos,Ikeja,45.5,160';
     const blob = new Blob([template], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -481,6 +497,10 @@ export default function AdminStudents() {
                     <TableHead>Username</TableHead>
                     <TableHead>Class</TableHead>
                     <TableHead>Gender</TableHead>
+                    <TableHead>State</TableHead>
+                    <TableHead>LGA</TableHead>
+                    <TableHead>Weight</TableHead>
+                    <TableHead>Height</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -488,7 +508,7 @@ export default function AdminStudents() {
                 <TableBody>
                   {filteredStudents.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                      <TableCell colSpan={12} className="h-24 text-center text-muted-foreground">
                         No students found.
                       </TableCell>
                     </TableRow>
@@ -501,6 +521,10 @@ export default function AdminStudents() {
                         <TableCell className="text-muted-foreground">{student.username}</TableCell>
                         <TableCell>{student.classes?.name || '-'}</TableCell>
                         <TableCell>{student.gender || '-'}</TableCell>
+                        <TableCell>{student.state_of_origin || '-'}</TableCell>
+                        <TableCell>{student.lga_of_origin || '-'}</TableCell>
+                        <TableCell>{student.weight ? `${student.weight} kg` : '-'}</TableCell>
+                        <TableCell>{student.height ? `${student.height} cm` : '-'}</TableCell>
                         <TableCell>
                           <Select
                             value={student.enrollment_status || (student.is_active ? 'active' : 'inactive')}
@@ -603,6 +627,75 @@ export default function AdminStudents() {
                 <div className="space-y-2">
                   <Label htmlFor="phone_number">Student Phone</Label>
                   <Input id="phone_number" value={formData.phone_number} onChange={e => setFormData({...formData, phone_number: e.target.value})} />
+                </div>
+                <div className="space-y-2">
+                  <Label>State of Origin</Label>
+                  <Select
+                    value={formData.state_of_origin}
+                    onValueChange={(value) => {
+                      setFormData({
+                        ...formData,
+                        state_of_origin: value,
+                        lga_of_origin: '' // Reset LGA when state changes
+                      });
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select state" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72 overflow-y-auto">
+                      {NIGERIAN_STATES.map(state => (
+                        <SelectItem key={state.name} value={state.name}>
+                          {state.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>LGA of Origin</Label>
+                  <Select
+                    value={formData.lga_of_origin}
+                    onValueChange={(value) => setFormData({...formData, lga_of_origin: value})}
+                    disabled={!formData.state_of_origin}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder={formData.state_of_origin ? "Select LGA" : "Select state first"} />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72 overflow-y-auto">
+                      {formData.state_of_origin && getLGAsForState(formData.state_of_origin).map(lga => (
+                        <SelectItem key={lga} value={lga}>
+                          {lga}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="weight">Weight (kg)</Label>
+                  <Input
+                    id="weight"
+                    type="number"
+                    min="0"
+                    max="300"
+                    step="0.01"
+                    value={formData.weight}
+                    onChange={e => setFormData({...formData, weight: e.target.value})}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="height">Height (cm)</Label>
+                  <Input
+                    id="height"
+                    type="number"
+                    min="0"
+                    max="250"
+                    step="0.01"
+                    value={formData.height}
+                    onChange={e => setFormData({...formData, height: e.target.value})}
+                    placeholder="Optional"
+                  />
                 </div>
               </div>
 
@@ -835,7 +928,7 @@ export default function AdminStudents() {
               <div className="text-sm text-muted-foreground">
                 <p className="mb-2">Import students from a CSV file. The CSV must have the following headers:</p>
                 <code className="block bg-muted p-2 rounded text-xs">
-                  full_name, username, password, email, phone_number, gender, class_id, tier, date_of_birth, parent_name, parent_phone, parent_email
+                  full_name, username, password, email, phone_number, gender, class_id, tier, date_of_birth, parent_name, parent_phone, parent_email, state_of_origin, lga_of_origin, weight, height
                 </code>
               </div>
               <div className="space-y-2">

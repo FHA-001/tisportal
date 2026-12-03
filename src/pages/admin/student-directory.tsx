@@ -126,9 +126,9 @@ export default function AdminStudentDirectory() {
               <TableHeader className="bg-muted/50">
                 <TableRow>
                   <TableHead className="w-12">S/N</TableHead>
-                  <TableHead>Admission #</TableHead>
                   <TableHead>Full Name</TableHead>
                   <TableHead>Username</TableHead>
+                  <TableHead>Admission #</TableHead>
                   <TableHead>Class</TableHead>
                   <TableHead>Gender</TableHead>
                   <TableHead>Phone</TableHead>
@@ -171,11 +171,11 @@ export default function AdminStudentDirectory() {
                     return (
                       <TableRow key={student.id}>
                         <TableCell className="font-medium text-muted-foreground">{index + 1}</TableCell>
+                        <TableCell className="font-medium">{student.full_name}</TableCell>
+                        <TableCell className="text-muted-foreground">{student.username || '-'}</TableCell>
                         <TableCell className="font-medium text-navy-700 dark:text-navy-300">
                           {student.admission_number || '-'}
                         </TableCell>
-                        <TableCell className="font-medium">{student.full_name}</TableCell>
-                        <TableCell className="text-muted-foreground">{student.username || '-'}</TableCell>
                         <TableCell>{student.classes?.name || '-'}</TableCell>
                         <TableCell>{student.gender || '-'}</TableCell>
                         <TableCell>{student.phone_number || '-'}</TableCell>

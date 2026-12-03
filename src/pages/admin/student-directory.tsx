@@ -49,7 +49,7 @@ export default function AdminStudentDirectory() {
 
   return (
     <ProtectedRoute requiredRole="admin">
-      <DashboardLayout>
+      <DashboardLayout role="admin">
         <div className="space-y-6">
           <PageHeader
             title="Student Directory"

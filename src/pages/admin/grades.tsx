@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { useClasses, useAcademicSessions } from '@/hooks/use-academics';
 import { useAdminClassResults } from '@/hooks/use-records';
 import { generateReportCardPdf, buildReportCardDoc } from '@/lib/reportCardPdf';
-import { calculateCumulativeAverage, groupGradesByTerm, isGradeRowCompletelyBlank, isSeniorSecondary } from '@/lib/reportCardData';
+import { calculateCumulativeAverage, groupGradesByTerm, isGradeRowCompletelyBlank } from '@/lib/reportCardData';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -66,7 +66,7 @@ export default function AdminGrades() {
     incomplete: (overview?.incomplete_count ?? 0) + (overview?.no_grades_count ?? 0),
   }), [overview]);
 
-  const fetchStudentGrades = async (studentId: string, studentTier?: string) => {
+  const fetchStudentGrades = async (studentId: string) => {
     const { data, error } = await supabase
       .from('grades')
       .select(`
@@ -100,12 +100,10 @@ export default function AdminGrades() {
       remark: row.remark,
     })) as StudentGradeDetail[];
 
-    // For SSS students, filter out completely blank grade rows (student does not offer subject)
-    if (studentTier && isSeniorSecondary(studentTier)) {
-      return grades.filter(grade => !isGradeRowCompletelyBlank(grade));
-    }
-
-    return grades;
+    // Remove grade rows where no assessment scores were entered. A completely
+    // blank row is a pre-created placeholder, not a result, so the subject is
+    // hidden for every tier.
+    return grades.filter(grade => !isGradeRowCompletelyBlank(grade));
   };
 
   const sanitizeFilename = (name: string): string => {
@@ -220,10 +218,9 @@ export default function AdminGrades() {
         try {
           let grades = currentTermGradesByStudent.get(student.id) || [];
 
-          // For SSS students, filter out completely blank grade rows (student does not offer subject)
-          if (student.tier && isSeniorSecondary(student.tier)) {
-            grades = grades.filter(grade => !isGradeRowCompletelyBlank(grade));
-          }
+          // Remove grade rows where no assessment scores were entered. A
+          // completely blank row is a pre-created placeholder, not a result.
+          grades = grades.filter(grade => !isGradeRowCompletelyBlank(grade));
 
           if (grades.length === 0) {
             setBulkErrors((prev) => [...prev, `${student.full_name}: No grades found`]);
@@ -313,7 +310,7 @@ export default function AdminGrades() {
     setDetailGrades([]);
     setDetailLoading(true);
     try {
-      setDetailGrades(await fetchStudentGrades(student.id, student.tier));
+      setDetailGrades(await fetchStudentGrades(student.id));
     } catch (err: any) {
       toast.error(err?.message || 'Failed to load student result.');
       setDetailStudent(null);
@@ -327,7 +324,7 @@ export default function AdminGrades() {
     toast.loading('Generating report card...', { id: 'pdf-gen' });
 
     try {
-      const grades = await fetchStudentGrades(student.id, student.tier);
+      const grades = await fetchStudentGrades(student.id);
       if (grades.length === 0) {
         toast.error('No grades found for this student in the selected term.', { id: 'pdf-gen' });
         return;

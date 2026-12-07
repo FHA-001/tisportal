@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 import { SCHOOL } from './app-config';
 import { getGradeRemark, type GradeLetter, getMaxScores } from './auth-utils';
 import { getClassTeacherRemark, getPrincipalRemark } from './remarks';
-import { isGradeRowCompletelyBlank, isSeniorSecondary } from './reportCardData';
+import { isGradeRowCompletelyBlank } from './reportCardData';
 
 /**
  * Get remarks heading and signatory based on student tier
@@ -192,11 +192,11 @@ export async function buildReportCardDoc(
   const contentWidth = pageWidth - marginX * 2;
   const centerX = pageWidth / 2;
 
-  // Defensive filtering: for SSS students, filter out completely blank grade rows
-  // This ensures that even if a caller forgets to filter, blank SSS subjects won't render
-  const filteredGrades = isSeniorSecondary(student.tier)
-    ? grades.filter(grade => !isGradeRowCompletelyBlank(grade))
-    : grades;
+  // Defensive filtering: remove grade rows where no assessment scores were
+  // entered. A completely blank row is a pre-created placeholder, not a result.
+  // Applies to every tier so each student's report card only shows subjects
+  // with actual recorded scores.
+  const filteredGrades = grades.filter(grade => !isGradeRowCompletelyBlank(grade));
 
   const subjectCount = filteredGrades.length;
   const layoutMode = getLayoutMode(subjectCount);

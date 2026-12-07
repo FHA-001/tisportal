@@ -10,7 +10,7 @@ import { useStudentGrades } from '@/hooks/use-records';
 import { useAcademicSessions } from '@/hooks/use-academics';
 import { getCustomSession } from '@/lib/auth-utils';
 import { generateReportCardPdf, buildReportCardDoc } from '@/lib/reportCardPdf';
-import { calculateCumulativeAverage, groupGradesByTerm, isGradeRowCompletelyBlank, isSeniorSecondary } from '@/lib/reportCardData';
+import { calculateCumulativeAverage, groupGradesByTerm, isGradeRowCompletelyBlank } from '@/lib/reportCardData';
 import { Download, Loader2, Award, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { SCHOOL_CONFIG } from '@/lib/app-config';
@@ -28,16 +28,16 @@ export default function StudentGrades() {
     session: activeSession?.name
   });
 
-  // For SSS students, filter out completely blank grade rows (student does not offer subject)
-  const filteredGrades = session?.tier && isSeniorSecondary(session.tier)
-    ? grades.filter(g => !isGradeRowCompletelyBlank({
-        test_1: g.test_1,
-        test_2: g.test_2,
-        project_1: g.project_1,
-        assignment_1: g.assignment_1,
-        exam: g.exam,
-      }))
-    : grades;
+  // Filter out grade rows where no assessment scores were entered.
+  // A completely blank row is a pre-created placeholder, not a result, so the
+  // subject is hidden for every tier (Nursery, Primary, JSS and SSS alike).
+  const filteredGrades = grades.filter(g => !isGradeRowCompletelyBlank({
+    test_1: g.test_1,
+    test_2: g.test_2,
+    project_1: g.project_1,
+    assignment_1: g.assignment_1,
+    exam: g.exam,
+  }));
 
   const getBadgeColor = (letter: string | null) => {
     if (!letter) return 'bg-muted text-muted-foreground';
@@ -111,7 +111,7 @@ export default function StudentGrades() {
     try {
       toast.loading('Generating report card for printing...', { id: 'pdf-print' });
 
-      const pdfGrades = grades.map(g => ({
+      const pdfGrades = filteredGrades.map(g => ({
         subject: g.class_subjects?.subjects?.name || 'Unknown',
         test_1: g.test_1,
         test_2: g.test_2,
@@ -124,8 +124,8 @@ export default function StudentGrades() {
       }));
 
       // Find class name and class teacher from the first grade record
-      const className = grades[0]?.class_subjects?.classes?.name || 'Unknown Class';
-      const classTeacherName = grades[0]?.class_teacher_name || undefined;
+      const className = filteredGrades[0]?.class_subjects?.classes?.name || 'Unknown Class';
+      const classTeacherName = filteredGrades[0]?.class_teacher_name || undefined;
 
       // Fetch all-term grades for cumulative average calculation
       let cumulativeAverage: number | null = null;
@@ -195,7 +195,7 @@ export default function StudentGrades() {
                     <SelectItem value="Third Term">Third Term</SelectItem>
                   </SelectContent>
                 </Select>
-                {grades.length > 0 && (
+                {filteredGrades.length > 0 && (
                   <>
                     <Button variant="outline" onClick={handlePrint} className="shrink-0 bg-background" title="Print format">
                       <Printer className="w-4 h-4 md:mr-2" />
@@ -216,7 +216,7 @@ export default function StudentGrades() {
           <div className="h-64 flex items-center justify-center border border-border rounded-xl bg-card print:hidden">
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
-        ) : grades.length === 0 ? (
+        ) : filteredGrades.length === 0 ? (
           <div className="h-64 flex flex-col items-center justify-center border border-dashed rounded-xl bg-muted/30 print:hidden">
             <Award className="w-12 h-12 text-muted-foreground mb-4 opacity-20" />
             <p className="text-muted-foreground font-medium">No grades available for {selectedTerm}.</p>
@@ -241,7 +241,7 @@ export default function StudentGrades() {
                 <CardContent className="p-6 flex items-center justify-between h-full">
                   <div>
                     <p className="text-muted-foreground font-medium mb-1">Subjects Graded</p>
-                    <h3 className="text-3xl font-heading font-bold text-foreground">{validGrades.length} <span className="text-lg text-muted-foreground font-normal">/ {grades.length}</span></h3>
+                    <h3 className="text-3xl font-heading font-bold text-foreground">{validGrades.length} <span className="text-lg text-muted-foreground font-normal">/ {filteredGrades.length}</span></h3>
                   </div>
                 </CardContent>
               </Card>
@@ -263,7 +263,7 @@ export default function StudentGrades() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {grades.map(g => (
+                  {filteredGrades.map(g => (
                     <TableRow key={g.id} className="print:border-b-gray-200">
                       <TableCell className="font-medium text-foreground print:text-black">
                         {g.class_subjects?.subjects?.name}

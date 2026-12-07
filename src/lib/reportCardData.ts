@@ -8,8 +8,9 @@ export type TermGrades = {
 
 /**
  * Determines if a grade row is completely blank (all assessment fields are NULL).
- * Used for SSS optional subject filtering: a completely blank grade row indicates
- * the student does not offer the subject and should not appear on their report card.
+ * Used for report-card subject filtering across all tiers: a completely blank
+ * grade row is a pre-created placeholder, not an actual result, so the subject
+ * should not appear on the student's report card.
  *
  * IMPORTANT: This checks for NULL values only. A score of 0 is a valid entered score
  * and will return false (the subject should remain visible).

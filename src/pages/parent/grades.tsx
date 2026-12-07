@@ -9,7 +9,7 @@ import { useParentChildren } from '@/hooks/use-parents';
 import { useParentChildGrades } from '@/hooks/use-records';
 import { useAcademicSessions } from '@/hooks/use-academics';
 import { generateReportCardPdf, buildReportCardDoc } from '@/lib/reportCardPdf';
-import { calculateCumulativeAverage, groupGradesByTerm, isGradeRowCompletelyBlank, isSeniorSecondary } from '@/lib/reportCardData';
+import { calculateCumulativeAverage, groupGradesByTerm, isGradeRowCompletelyBlank } from '@/lib/reportCardData';
 import { Award, Loader2, ChevronDown, User, Download, Printer } from 'lucide-react';
 import { getGradeLetter, getGradeRemark } from '@/lib/auth-utils';
 import { toast } from 'sonner';
@@ -35,16 +35,16 @@ export default function ParentGrades() {
     { term: selectedTerm, session: activeSession?.name }
   );
 
-  // For SSS students, filter out completely blank grade rows (student does not offer subject)
-  const filteredGrades = selectedChild?.students?.tier && isSeniorSecondary(selectedChild.students.tier)
-    ? grades.filter(g => !isGradeRowCompletelyBlank({
-        test_1: g.test_1,
-        test_2: g.test_2,
-        project_1: g.project_1,
-        assignment_1: g.assignment_1,
-        exam: g.exam,
-      }))
-    : grades;
+  // Filter out grade rows where no assessment scores were entered.
+  // A completely blank row is a pre-created placeholder, not a result, so the
+  // subject is hidden for every tier (Nursery, Primary, JSS and SSS alike).
+  const filteredGrades = grades.filter(g => !isGradeRowCompletelyBlank({
+    test_1: g.test_1,
+    test_2: g.test_2,
+    project_1: g.project_1,
+    assignment_1: g.assignment_1,
+    exam: g.exam,
+  }));
 
   const handleDownloadPdf = async () => {
     if (!selectedChild || !selectedChild.students || filteredGrades.length === 0) {
@@ -185,7 +185,7 @@ export default function ParentGrades() {
           title="Academic Results" 
           subtitle="View your children's grades and academic performance."
           actions={
-            selectedChild && selectedChild.students && grades.length > 0 && (
+            selectedChild && selectedChild.students && filteredGrades.length > 0 && (
               <div className="flex gap-2 w-full md:w-auto">
                 <Button variant="outline" onClick={handlePrint} className="shrink-0 bg-background" title="Print format">
                   <Printer className="w-4 h-4 md:mr-2" />
@@ -302,7 +302,7 @@ export default function ParentGrades() {
                   <div className="flex items-center justify-center py-8">
                     <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                   </div>
-                ) : grades.length === 0 ? (
+                ) : filteredGrades.length === 0 ? (
                   <p className="text-muted-foreground text-center py-4">
                     No grades recorded yet.
                   </p>

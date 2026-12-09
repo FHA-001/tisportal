@@ -27,7 +27,8 @@ import {
   ChevronUp,
   Bell,
   Check,
-  CheckCheck
+  CheckCheck,
+  KeyRound
 } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { TISLogo } from './tis-logo';
@@ -242,6 +243,13 @@ const accountantNavSections: NavSection[] = [
   },
 ];
 
+const accountNavSection: NavSection = {
+  title: 'Account',
+  items: [
+    { label: 'Change Password', path: '/change-password', icon: KeyRound },
+  ]
+};
+
 export function DashboardLayout({ role, children }: DashboardLayoutProps) {
   const [location, setLocation] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -251,7 +259,8 @@ export function DashboardLayout({ role, children }: DashboardLayoutProps) {
 
   const { data: portalIdentity } = usePortalIdentity();
 
-  const navSections = role === 'admin' ? adminNavSections : role === 'teacher' ? teacherNavSections : role === 'parent' ? parentNavSections : role === 'accountant' ? accountantNavSections : studentNavSections;
+  const roleNavSections = role === 'admin' ? adminNavSections : role === 'teacher' ? teacherNavSections : role === 'parent' ? parentNavSections : role === 'accountant' ? accountantNavSections : studentNavSections;
+  const navSections = [...roleNavSections, accountNavSection];
 
   const toggleSection = (title: string) => {
     setExpandedSections(prev => ({

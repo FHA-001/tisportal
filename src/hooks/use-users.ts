@@ -68,7 +68,7 @@ export const useCreateStudentAdmin = () => {
               dataWithoutPassword.enrollment_status || 'active',
             is_active: dataWithoutPassword.is_active ?? true,
             password_hash: p_hash,
-            must_change_password: true,
+            must_change_password: false,
           },
         ])
         .select()

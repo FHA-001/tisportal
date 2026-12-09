@@ -44,13 +44,6 @@ export function CustomSessionGuard({
       if (cancelled) return;
 
       if (restored.role === role) {
-        // Check must_change_password flag from portal identity
-        if (restored.must_change_password) {
-          toast.info('Please change your temporary password to continue.');
-          setLocation('/change-password');
-          return;
-        }
-
         setIsLoading(false);
         return;
       }

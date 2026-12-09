@@ -626,11 +626,11 @@ export default function ChangePassword() {
 
 
 
-                  <p className="font-medium text-amber-800 dark:text-amber-300 mb-1">Password Change Required</p>
+                  <p className="font-medium text-amber-800 dark:text-amber-300 mb-1">Change Password</p>
 
 
 
-                  <p className="text-amber-700 dark:text-amber-400">For security reasons, you must change your password before continuing.</p>
+                  <p className="text-amber-700 dark:text-amber-400">You can update your password below.</p>
 
 
 

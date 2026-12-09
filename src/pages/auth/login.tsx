@@ -2,8 +2,6 @@ import { useState } from 'react';
 
 import { motion, AnimatePresence } from 'framer-motion';
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-
 import { Input } from '@/components/ui/input';
 
 import { Button } from '@/components/ui/button';
@@ -22,7 +20,7 @@ import { TISLogo } from '@/components/shared/tis-logo';
 
 import { ThemeToggle } from '@/components/shared/theme-toggle';
 
-import { loginStudent } from '@/lib/auth-utils';
+import { loginStudent, StudentSession } from '@/lib/auth-utils';
 
 import { loginPortalUser, prepareForStudentLogin } from '@/lib/portal-auth';
 
@@ -44,11 +42,17 @@ import {
 
 
 
+const PORTAL_ROLES = ['admin', 'teacher', 'accountant', 'parent'] as const;
+
+
+
 export default function Login() {
 
   const [, setLocation] = useLocation();
 
-  const [activeTab, setActiveTab] = useState('staff');
+  const [identifier, setIdentifier] = useState('');
+
+  const [password, setPassword] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
 
@@ -58,25 +62,11 @@ export default function Login() {
 
 
 
-  const [staffEmail, setStaffEmail] = useState('');
+  const showFailedAttempt = (rateKey: string, message = 'Invalid credentials.') => {
 
-  const [staffPassword, setStaffPassword] = useState('');
+    recordFailedAttempt(rateKey);
 
-  const [studentUsername, setStudentUsername] = useState('');
-
-  const [studentPassword, setStudentPassword] = useState('');
-
-  const [parentEmail, setParentEmail] = useState('');
-
-  const [parentPassword, setParentPassword] = useState('');
-
-
-
-  const showFailedAttempt = (identifier: string, message = 'Invalid credentials.') => {
-
-    recordFailedAttempt(identifier);
-
-    const remaining = getRemainingAttempts(identifier);
+    const remaining = getRemainingAttempts(rateKey);
 
 
 
@@ -94,19 +84,21 @@ export default function Login() {
 
 
 
-  const handleStaffLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
 
     e.preventDefault();
 
 
 
-    const identifier = `staff_${staffEmail.trim().toLowerCase()}`;
+    const id = identifier.trim();
+
+    const rateKey = `login_${id.toLowerCase()}`;
 
 
 
-    if (isRateLimited(identifier)) {
+    if (isRateLimited(rateKey)) {
 
-      const lockoutTime = getLockoutRemainingTime(identifier);
+      const lockoutTime = getLockoutRemainingTime(rateKey);
 
       setErrorMsg(
 
@@ -126,175 +118,110 @@ export default function Login() {
 
 
 
-    const result = await loginPortalUser(staffEmail, staffPassword, [
+    // Student custom-auth path. prepareForStudentLogin clears any stale
+    // Supabase session so the two auth systems cannot leak into each other.
+    const attemptStudentLogin = async (): Promise<StudentSession | null> => {
 
-      'admin',
+      await prepareForStudentLogin();
 
-      'teacher',
+      const { session, error } = await loginStudent(id, password);
 
-      'accountant',
+      if (error || !session) return null;
 
-    ]);
+      return session;
 
+    };
 
 
-    setIsLoading(false);
 
+    const finishStudentLogin = (session: StudentSession) => {
 
-
-    if (!result.role) {
-
-      showFailedAttempt(identifier, result.error || 'Invalid credentials.');
-
-      return;
-
-    }
-
-
-
-    recordSuccessfulAttempt(identifier);
-
-
-
-    if (result.role === 'admin') {
-
-      toast.success('Welcome back');
-
-      setLocation('/admin');
-
-      return;
-
-    }
-
-
-
-    if (result.must_change_password) {
-      toast.info('Please change your temporary password to continue.');
-      setLocation('/change-password');
-      return;
-    }
-
-    toast.success(`Welcome back, ${result.full_name || 'Staff'}`);
-
-
-
-    if (result.role === 'accountant') {
-
-      setLocation('/accountant');
-
-    } else {
-
-      setLocation('/teacher');
-
-    }
-
-  };
-
-
-
-  const handleStudentLogin = async (e: React.FormEvent) => {
-
-    e.preventDefault();
-
-
-
-    const identifier = `student_${studentUsername}`;
-
-
-
-    if (isRateLimited(identifier)) {
-
-      const lockoutTime = getLockoutRemainingTime(identifier);
-
-      setErrorMsg(
-
-        `Too many failed attempts. Please try again in ${formatLockoutTime(lockoutTime)}`
-
-      );
-
-      return;
-
-    }
-
-
-
-    setIsLoading(true);
-
-    setErrorMsg('');
-
-
-
-    await prepareForStudentLogin();
-
-
-
-    const { session, error } = await loginStudent(
-
-      studentUsername,
-
-      studentPassword
-
-    );
-
-
-
-    setIsLoading(false);
-
-
-
-    if (error) {
-
-      showFailedAttempt(identifier, error);
-
-      return;
-
-    }
-
-
-
-    if (session) {
-
-      recordSuccessfulAttempt(identifier);
+      recordSuccessfulAttempt(rateKey);
 
       toast.success(`Welcome back, ${session.full_name}`);
 
+      setLocation('/student');
+
+    };
 
 
-      if (session.must_change_password) {
 
-        setLocation('/change-password');
+    // Identifiers containing '@' are normally staff/parent emails and use
+    // Supabase Auth. Because student usernames are not guaranteed to exclude
+    // '@', a failed portal login falls back to the student RPC before
+    // reporting failure. Non-'@' identifiers can only be student usernames
+    // (Supabase Auth requires an email), so they skip the portal attempt.
+    // The actual role is always resolved server-side after authentication.
+    const isEmailIdentifier = id.includes('@');
 
-      } else {
 
-        setLocation('/student');
+
+    if (isEmailIdentifier) {
+
+      const result = await loginPortalUser(id, password, [...PORTAL_ROLES]);
+
+
+
+      if (result.role) {
+
+        setIsLoading(false);
+
+        recordSuccessfulAttempt(rateKey);
+
+        toast.success(`Welcome back${result.full_name ? `, ${result.full_name}` : ''}`);
+
+
+
+        switch (result.role) {
+
+          case 'admin':
+
+            setLocation('/admin');
+
+            break;
+
+          case 'accountant':
+
+            setLocation('/accountant');
+
+            break;
+
+          case 'parent':
+
+            setLocation('/parent');
+
+            break;
+
+          default:
+
+            setLocation('/teacher');
+
+        }
+
+        return;
 
       }
 
-    }
-
-  };
 
 
+      // Fallback: the identifier may be a student username containing '@'.
+      const studentSession = await attemptStudentLogin();
 
-  const handleParentLogin = async (e: React.FormEvent) => {
-
-    e.preventDefault();
+      setIsLoading(false);
 
 
 
-    const identifier = `parent_${parentEmail.trim().toLowerCase()}`;
+      if (studentSession) {
+
+        finishStudentLogin(studentSession);
+
+        return;
+
+      }
 
 
 
-    if (isRateLimited(identifier)) {
-
-      const lockoutTime = getLockoutRemainingTime(identifier);
-
-      setErrorMsg(
-
-        `Too many failed attempts. Please try again in ${formatLockoutTime(lockoutTime)}`
-
-      );
+      showFailedAttempt(rateKey, result.error || 'Invalid credentials.');
 
       return;
 
@@ -302,23 +229,15 @@ export default function Login() {
 
 
 
-    setIsLoading(true);
-
-    setErrorMsg('');
-
-
-
-    const result = await loginPortalUser(parentEmail, parentPassword, ['parent']);
-
-
+    const studentSession = await attemptStudentLogin();
 
     setIsLoading(false);
 
 
 
-    if (result.role !== 'parent') {
+    if (studentSession) {
 
-      showFailedAttempt(identifier, result.error || 'Invalid credentials.');
+      finishStudentLogin(studentSession);
 
       return;
 
@@ -326,17 +245,7 @@ export default function Login() {
 
 
 
-    recordSuccessfulAttempt(identifier);
-
-    if (result.must_change_password) {
-      toast.info('Please change your temporary password to continue.');
-      setLocation('/change-password');
-      return;
-    }
-
-    toast.success(`Welcome back, ${result.full_name || 'Parent'}`);
-
-    setLocation('/parent');
+    showFailedAttempt(rateKey, 'Invalid credentials.');
 
   };
 
@@ -406,49 +315,7 @@ export default function Login() {
 
           <div className="p-6 md:p-8 flex-1">
 
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-
-              <TabsList className="grid w-full grid-cols-3 mb-6 bg-muted/50 p-1 border border-border">
-
-                <TabsTrigger
-
-                  value="staff"
-
-                  className="rounded-md data-[state=active]:bg-navy-800 data-[state=active]:text-white dark:data-[state=active]:bg-white dark:data-[state=active]:text-navy-900 data-[state=inactive]:text-foreground/70 data-[state=inactive]:hover:bg-muted"
-
-                >
-
-                  Staff
-
-                </TabsTrigger>
-
-                <TabsTrigger
-
-                  value="student"
-
-                  className="rounded-md data-[state=active]:bg-navy-800 data-[state=active]:text-white dark:data-[state=active]:bg-white dark:data-[state=active]:text-navy-900 data-[state=inactive]:text-foreground/70 data-[state=inactive]:hover:bg-muted"
-
-                >
-
-                  Student
-
-                </TabsTrigger>
-
-                <TabsTrigger
-
-                  value="parent"
-
-                  className="rounded-md data-[state=active]:bg-navy-800 data-[state=active]:text-white dark:data-[state=active]:bg-white dark:data-[state=active]:text-navy-900 data-[state=inactive]:text-foreground/70 data-[state=inactive]:hover:bg-muted"
-
-                >
-
-                  Parent
-
-                </TabsTrigger>
-
-              </TabsList>
-
-
+            <form onSubmit={handleLogin} className="space-y-4">
 
               <AnimatePresence mode="wait">
 
@@ -476,399 +343,147 @@ export default function Login() {
 
 
 
-              <TabsContent value="staff" className="mt-0 focus-visible:outline-none">
+              <div className="space-y-2">
 
-                <form onSubmit={handleStaffLogin} className="space-y-4">
+                <Label htmlFor="identifier">Username or Email</Label>
 
-                  <div className="space-y-2">
+                <Input
 
-                    <Label htmlFor="staff-email">Email Address</Label>
+                  id="identifier"
 
-                    <Input
+                  type="text"
 
-                      id="staff-email"
+                  autoComplete="username"
 
-                      type="email"
+                  placeholder="Enter your username or email"
 
-                      className="h-11 border-input bg-transparent rounded-md"
+                  className="h-11 border-input bg-transparent rounded-md"
 
-                      value={staffEmail}
+                  value={identifier}
 
-                      onChange={(e) => setStaffEmail(e.target.value)}
+                  onChange={(e) => setIdentifier(e.target.value)}
 
-                      required
+                  required
 
-                    />
+                />
 
-                  </div>
+              </div>
 
-                  <div className="space-y-2 relative">
+              <div className="space-y-2 relative">
 
-                    <Label htmlFor="staff-password">Password</Label>
+                <Label htmlFor="password">Password</Label>
 
-                    <div className="relative">
+                <div className="relative">
 
-                      <Input
+                  <Input
 
-                        id="staff-password"
+                    id="password"
 
-                        type={showPassword ? 'text' : 'password'}
+                    type={showPassword ? 'text' : 'password'}
 
-                        className="h-11 border-input bg-transparent rounded-md pr-10"
+                    autoComplete="current-password"
 
-                        value={staffPassword}
+                    className="h-11 border-input bg-transparent rounded-md pr-10"
 
-                        onChange={(e) => setStaffPassword(e.target.value)}
+                    value={password}
 
-                        required
+                    onChange={(e) => setPassword(e.target.value)}
 
-                      />
+                    required
 
-                      <button
+                  />
 
-                        type="button"
+                  <button
 
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    type="button"
 
-                        onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 
-                        title={showPassword ? 'Hide Password' : 'Show Password'}
+                    onClick={() => setShowPassword(!showPassword)}
 
-                      >
-
-                        {showPassword ? (
-
-                          <EyeOff className="w-4 h-4" />
-
-                        ) : (
-
-                          <Eye className="w-4 h-4" />
-
-                        )}
-
-                      </button>
-
-                    </div>
-
-                  </div>
-
-                  <Button
-
-                    type="submit"
-
-                    className="w-full h-11 bg-navy-800 hover:bg-navy-900 text-white mt-2"
-
-                    disabled={isLoading}
+                    title={showPassword ? 'Hide Password' : 'Show Password'}
 
                   >
 
-                    {isLoading ? (
+                    {showPassword ? (
 
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      <EyeOff className="w-4 h-4" />
 
-                    ) : null}
+                    ) : (
 
-                    {isLoading ? 'Signing in...' : 'Sign In'}
+                      <Eye className="w-4 h-4" />
 
-                  </Button>
+                    )}
 
-                  <div className="text-center pt-2 space-y-1">
+                  </button>
 
-                    <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
+                </div>
 
-                      For forgotten password, contact school admin/secretary
+              </div>
 
-                    </p>
 
-                    <button
 
-                      type="button"
+              <Button
 
-                      onClick={() => setLocation('/school-fees')}
+                type="submit"
 
-                      className="text-sm text-primary hover:underline font-medium"
+                className="w-full h-11 bg-navy-800 hover:bg-navy-900 text-white mt-2"
 
-                    >
+                disabled={isLoading}
 
-                      View School Fees
+              >
 
-                    </button>
+                {isLoading ? (
 
-                  </div>
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
 
-                </form>
+                ) : null}
 
-              </TabsContent>
+                {isLoading ? 'Signing in...' : 'Sign In'}
 
+              </Button>
 
 
-              <TabsContent value="student" className="mt-0 focus-visible:outline-none">
 
-                <form onSubmit={handleStudentLogin} className="space-y-4">
+              <div className="text-center pt-2 space-y-1">
 
-                  <div className="space-y-2">
+                <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
 
-                    <Label htmlFor="student-username">Username</Label>
+                  For forgotten password, contact school admin/secretary
 
-                    <Input
+                </p>
 
-                      id="student-username"
+                <button
 
-                      type="text"
+                  type="button"
 
-                      placeholder="Enter your username"
+                  onClick={() => setLocation('/signup')}
 
-                      className="h-11 border-input bg-transparent rounded-md"
+                  className="text-sm text-primary hover:underline font-medium"
 
-                      value={studentUsername}
+                >
 
-                      onChange={(e) => setStudentUsername(e.target.value)}
+                  New student? Sign up for an account
 
-                      required
+                </button>
 
-                    />
+                <button
 
-                  </div>
+                  type="button"
 
-                  <div className="space-y-2 relative">
+                  onClick={() => setLocation('/school-fees')}
 
-                    <Label htmlFor="student-password">Password</Label>
+                  className="text-sm text-primary hover:underline font-medium"
 
-                    <div className="relative">
+                >
 
-                      <Input
+                  View School Fees
 
-                        id="student-password"
+                </button>
 
-                        type={showPassword ? 'text' : 'password'}
+              </div>
 
-                        className="h-11 border-input bg-transparent rounded-md pr-10"
-
-                        value={studentPassword}
-
-                        onChange={(e) => setStudentPassword(e.target.value)}
-
-                        required
-
-                      />
-
-                      <button
-
-                        type="button"
-
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-
-                        onClick={() => setShowPassword(!showPassword)}
-
-                        title={showPassword ? 'Hide Password' : 'Show Password'}
-
-                      >
-
-                        {showPassword ? (
-
-                          <EyeOff className="w-4 h-4" />
-
-                        ) : (
-
-                          <Eye className="w-4 h-4" />
-
-                        )}
-
-                      </button>
-
-                    </div>
-
-                  </div>
-
-                  <Button
-
-                    type="submit"
-
-                    className="w-full h-11 bg-navy-800 hover:bg-navy-900 text-white mt-2"
-
-                    disabled={isLoading}
-
-                  >
-
-                    {isLoading ? (
-
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-
-                    ) : null}
-
-                    {isLoading ? 'Signing in...' : 'Sign In'}
-
-                  </Button>
-
-                  <div className="text-center pt-2 space-y-1">
-
-                    <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
-
-                      For forgotten password, contact school admin/secretary
-
-                    </p>
-
-                    <button
-
-                      type="button"
-
-                      onClick={() => setLocation('/signup')}
-
-                      className="text-sm text-primary hover:underline font-medium"
-
-                    >
-
-                      New student? Sign up for an account
-
-                    </button>
-
-                    <button
-
-                      type="button"
-
-                      onClick={() => setLocation('/school-fees')}
-
-                      className="text-sm text-primary hover:underline font-medium"
-
-                    >
-
-                      View School Fees
-
-                    </button>
-
-                  </div>
-
-                </form>
-
-              </TabsContent>
-
-
-
-              <TabsContent value="parent" className="mt-0 focus-visible:outline-none">
-
-                <form onSubmit={handleParentLogin} className="space-y-4">
-
-                  <div className="space-y-2">
-
-                    <Label htmlFor="parent-email">Email Address</Label>
-
-                    <Input
-
-                      id="parent-email"
-
-                      type="email"
-
-                      className="h-11 border-input bg-transparent rounded-md"
-
-                      value={parentEmail}
-
-                      onChange={(e) => setParentEmail(e.target.value)}
-
-                      required
-
-                    />
-
-                  </div>
-
-                  <div className="space-y-2 relative">
-
-                    <Label htmlFor="parent-password">Password</Label>
-
-                    <div className="relative">
-
-                      <Input
-
-                        id="parent-password"
-
-                        type={showPassword ? 'text' : 'password'}
-
-                        className="h-11 border-input bg-transparent rounded-md pr-10"
-
-                        value={parentPassword}
-
-                        onChange={(e) => setParentPassword(e.target.value)}
-
-                        required
-
-                      />
-
-                      <button
-
-                        type="button"
-
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-
-                        onClick={() => setShowPassword(!showPassword)}
-
-                        title={showPassword ? 'Hide Password' : 'Show Password'}
-
-                      >
-
-                        {showPassword ? (
-
-                          <EyeOff className="w-4 h-4" />
-
-                        ) : (
-
-                          <Eye className="w-4 h-4" />
-
-                        )}
-
-                      </button>
-
-                    </div>
-
-                  </div>
-
-                  <Button
-
-                    type="submit"
-
-                    className="w-full h-11 bg-navy-800 hover:bg-navy-900 text-white mt-2"
-
-                    disabled={isLoading}
-
-                  >
-
-                    {isLoading ? (
-
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-
-                    ) : null}
-
-                    {isLoading ? 'Signing in...' : 'Sign In'}
-
-                  </Button>
-
-                  <div className="text-center pt-2 space-y-1">
-
-                    <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
-
-                      For forgotten password, contact school admin/secretary
-
-                    </p>
-
-                    <button
-
-                      type="button"
-
-                      onClick={() => setLocation('/school-fees')}
-
-                      className="text-sm text-primary hover:underline font-medium"
-
-                    >
-
-                      View School Fees
-
-                    </button>
-
-                  </div>
-
-                </form>
-
-              </TabsContent>
-
-            </Tabs>
+            </form>
 
 
 

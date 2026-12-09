@@ -43,31 +43,16 @@ export default function Home() {
       }
 
       if (restored.role === 'teacher') {
-        // Check must_change_password flag
-        if (restored.must_change_password) {
-          go('/change-password');
-          return;
-        }
         go('/teacher');
         return;
       }
 
       if (restored.role === 'accountant') {
-        // Check must_change_password flag
-        if (restored.must_change_password) {
-          go('/change-password');
-          return;
-        }
         go('/accountant');
         return;
       }
 
       if (restored.role === 'parent') {
-        // Check must_change_password flag
-        if (restored.must_change_password) {
-          go('/change-password');
-          return;
-        }
         go('/parent');
         return;
       }
